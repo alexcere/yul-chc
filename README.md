@@ -44,6 +44,16 @@ $ ./scripts/transform --map2smtInt FILENAME.t.pl
 $ z3 FILENAME.t.smt2
 ```
 
+`unsat` means that the property is violated (an error configuration is reachable), `sat` that it holds.
+
+5. Extracting a counterexample (when the CHCs are `unsat`)
+
+```shell
+$ python3 scripts/cex.py FILENAME.t.smt2 [--sol FILENAME.sol] [--full] [--json]
+```
+
+Step 2 also writes `FILENAME.t.pl-cexmap.pl`. This file maps every predicate `newK` introduced by the specialization to the Yul block it starts from, and maps each argument of `newK` to a Yul location: a local variable `vN`, a storage slot, a memory location or an EVM variable. `cex.py` asks Z3 (Python bindings, `pip install z3-solver`) for a refutation and maps its ground atoms back to the Yul program. It prints the counterexample as the sequence of Yul blocks that leads to the error, with the values of the Yul locations. Function calls are indented, and by default only changed values are shown (`--full` shows the whole state). With `--sol`, each block is also mapped to the Solidity function it comes from, using `solc --ast-compact-json`. The same `solc` version must be used to generate the Yul.
+
 ## Acknowledgments
 
 This project is partially supported by the PNRR project FAIR –- Future AI Research (PE00000013), Spoke 9 -- Green-aware AI, under the NRRP MUR program funded by the NextGenerationEU.

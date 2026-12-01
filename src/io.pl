@@ -247,7 +247,11 @@ user:show_transf_seq_epilogue(C,TransfClsOut) :-
         map_log(info,(write(' Definitions written to: '), write(DefsFile), nl)),
         tell(DefsFile), % open DefsFile
         show_cls(Defs),
-        told            % close DefsFile
+        told,           % close DefsFile
+        % write the machine-readable map used to build counterexamples
+        atom_concat(SpecProg,'-cexmap.pl',CexMapFile),
+        map_log(info,(write(' Counterexample map written to: '), write(CexMapFile), nl)),
+        write_cexmap(CexMapFile,Defs)
       )
     ;
       true
@@ -258,6 +262,83 @@ user:show_transf_seq_epilogue(C,TransfClsOut) :-
     map_log(info,(write(' Output size (#CHCs): '), length(TransfClsOut,NoCHCs), write(NoCHCs), nl) ),
     map_log(fine,(nl, write('Transformed CHCs: '), nl, show_cls(TransfClsOut), nl )),
     map_log(info,(write(' Output written to: '), write(SpecProg), nl)).
+
+
+% ------------------------------------------------------------------------------
+% Counterexample map
+% ------------------------------------------------------------------------------
+% MODE: write_cexmap(+File,+Defs)
+% SEMANTICS: writes to File, for each definition
+%   newK(X1,...,Xn) :- c, reachable(cf(cmd(L1,C1),(D1,M1,S1)),cf(cmd(L2,C2),Env2))
+% introduced by the specialization, the facts
+%   cex_def(newK, N, L1, C1, L2, C2).
+%   cex_arg(newK, I, Locs).
+% where Locs is the list of the positions Side-Loc in which Xi occurs:
+%   Side = in (entry configuration) | out (exit configuration)
+%   Loc  = glb(Key) (storage/EVM globals) | mem(Key) | stk(Id) (Yul variable)
+% Locs = [] means that Xi does not denote a Yul location (e.g. it is
+% an auxiliary variable occurring in constraints only).
+% The facts are used by scripts/cex.py to map the ground atoms of a refutation
+% (computed by the CHC solver) back to Yul labels and variables.
+write_cexmap(File,Defs) :-
+  setup_call_cleanup(
+    open(File,write,S),
+    ( format(S,'% Automatically generated: map from new predicates to Yul~n',[]),
+      format(S,'% cex_def(Pred,Arity,EntryLabel,EntryCmd,ExitLabel,ExitCmd).~n',[]),
+      format(S,'% cex_arg(Pred,ArgIndex,[Side-Location,...]).~n~n',[]),
+      forall(member(Def,Defs), write_cexmap_def(S,Def))
+    ),
+    close(S)).
+
+write_cexmap_def(S,Def) :-
+  copy_term(Def,(H,bd(_Cns,Lits))),
+  functor(H,P,N),
+  ( member(reachable(Cf1,Cf2),Lits) ->
+      true
+  ;
+      Cf1 = none, Cf2 = none
+  ),
+  cexmap_cf(Cf1, L1,C1,E1),
+  cexmap_cf(Cf2, L2,C2,E2),
+  \+ \+ ( numbervars((C1,C2,L1,L2),0,_),
+          write_term(S,cex_def(P,N,L1,C1,L2,C2),[quoted(true),numbervars(true)]),
+          write(S,'.'), nl(S) ),
+  forall(between(1,N,I),
+    ( arg(I,H,X),
+      cexmap_arg_locs(X,E1,E2,Locs),
+      writeq(S,cex_arg(P,I,Locs)), write(S,'.'), nl(S) )),
+  !.
+write_cexmap_def(_S,_Def).  % never fail
+
+% split a configuration into label, command and environment
+cexmap_cf(Cf, L,C,E) :-
+  ( nonvar(Cf), Cf = cf(Cmd,E0), nonvar(Cmd), Cmd = cmd(L0,C0) ->
+      ( L = L0, C = C0, E = E0 )
+  ;
+      ( L = none, C = none, E = none )
+  ).
+
+% the positions in the entry/exit environments in which X occurs
+cexmap_arg_locs(X,_E1,_E2,[const(X)]) :-
+  nonvar(X),
+  !.
+cexmap_arg_locs(X,E1,E2,Locs) :-
+  findall(in-Loc,  cexmap_env_loc(X,E1,Loc), Locs1),
+  findall(out-Loc, cexmap_env_loc(X,E2,Loc), Locs2),
+  append(Locs1,Locs2,Locs).
+
+cexmap_env_loc(X,Env,Loc) :-
+  nonvar(Env), Env = (D,M,S),
+  ( cexmap_list_loc(X,D,K), Loc = glb(K)
+  ; cexmap_list_loc(X,M,K), Loc = mem(K)
+  ; cexmap_list_loc(X,S,K), Loc = stk(K)
+  ).
+
+cexmap_list_loc(X,L,K) :-
+  is_list(L),
+  member(P,L), nonvar(P), P = (K,V),
+  V == X,
+  ground(K).
 
 
 
