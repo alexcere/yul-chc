@@ -312,7 +312,17 @@ def parse_yul_ir(file_path):
                             f"at(\"{label}\", fun_call({func_details['name']}, {inputs_list}, {outputs_list}))."
                         )
                     else:
-                        if not inputs and not outputs:    
+                        # Any other builtin. If it returns a value, it is an
+                        # assignment: the interpreter evaluates it with eval/4
+                        # or, if it is not supported, havocs the output
+                        # (eval_or_havoc). Emitting it as a statement would
+                        # drop the output variable.
+                        if outputs:
+                            expr = f"{op}([{', '.join(inputs)}])" if inputs else op
+                            at_clauses.append(
+                                f"at(\"{label}\", asgn(var({outputs[0]}), expr({expr})))."
+                            )
+                        elif not inputs:
                             at_clauses.append(
                                 f"at(\"{label}\", {op})."
                             )

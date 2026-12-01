@@ -256,6 +256,9 @@ user:show_transf_seq_epilogue(C,TransfClsOut) :-
     ;
       true
     ),
+    % operations over-approximated by the interpreter (if it reports them)
+    atom_concat(SpecProg,'-havoc.txt',HavocFile),
+    ( catch(inprog:havoc_report(HavocFile), _, true) -> true ; true ),
     % --------------------------------------------------------------------------
     I is C-1,
     map_log(info,(write(' Transformation cycles: '), write(I), nl) ),

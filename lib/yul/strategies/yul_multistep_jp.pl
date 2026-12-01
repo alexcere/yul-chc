@@ -59,7 +59,7 @@ is_unfoldable(_Ctx,reachable(Cf1,_Cf2)) :-
     fail.    
 is_unfoldable(_Ctx,reachable(Cf1,_Cf2)) :-
     getCmdType(Cf1,Cmd),
-    member(Cmd,[ 
+    ( member(Cmd,[ 
         asgn,
         fun_call,
         mstore,
@@ -71,7 +71,7 @@ is_unfoldable(_Ctx,reachable(Cf1,_Cf2)) :-
         revert,
         call,
         log3
-    ]).
+    ]) ; inprog:havoc_stmt_type(Cmd) ).
 
 
 % -- t ------------------------------------------------
@@ -86,7 +86,7 @@ is_unfoldable(_Ctx,tr(_Cf1,_Cf2,_)).
 % -- tr -------------------------------------------------------------------------
 is_callable(_Ctx,tr(Cf1,_Cf2, _)) :-
     getCmdType(Cf1,Cmd),
-    member(Cmd,[asgn,mstore,sstore,cj,call,revert,goto,log3]).
+    ( member(Cmd,[asgn,mstore,sstore,cj,call,revert,goto,log3]) ; inprog:havoc_stmt_type(Cmd) ).
 
 is_callable(_Ctx,P) :-
     functor(P,F,_),
@@ -94,6 +94,7 @@ is_callable(_Ctx,P) :-
                 enabled,
                 nextlab, 
                 initConf_env1,
+                init_mode, initConf_sym,
                 initConf_env2,
                 prop,
                 update, append, member,
@@ -115,6 +116,7 @@ called_atom_cns(A,C1) :- functor(A,F,N),
             'fun_call_prologue',
             'fun_call_epilogue',
             'initConf_env1',
+            'initConf_sym',
             'prop']),
         arg(N,A,C), constr(C,C1).
 
