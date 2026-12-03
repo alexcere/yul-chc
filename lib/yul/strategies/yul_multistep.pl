@@ -90,6 +90,7 @@ is_callable(_Ctx,P) :-
                 nextlab, 
                 initConf_env1,
                 init_mode, initConf_sym,
+                check_mode, inv_pre, inv_violated, inv_post_point, initConf_env1_ranged,
                 initConf_env2,
                 prop,
                 update, append, member,
@@ -112,6 +113,9 @@ called_atom_cns(A,C1) :- functor(A,F,N),
             'fun_call_epilogue',
             'initConf_env1',
             'initConf_sym',
+            'inv_pre',
+            'inv_violated',
+            'initConf_env1_ranged',
             'prop']),
         arg(N,A,C), constr(C,C1).
 

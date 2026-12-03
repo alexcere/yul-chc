@@ -212,7 +212,13 @@ def loc_name(loc):
         if loc.functor == "mem":
             return f"mem[{hex(k) if isinstance(k, int) else show_term(k)}]"
         if loc.functor == "glb":
-            return f"storage[{hex(k)}]" if isinstance(k, int) else show_term(k)
+            if isinstance(k, int):
+                return f"storage[{hex(k)}]"
+            if isinstance(k, Term) and k.functor == "cd":       # symbolic calldata word
+                return f"calldata[{show_term(k.args[0])}]"
+            if k == "cd_size":
+                return "calldatasize"
+            return show_term(k)
     return show_term(loc)
 
 
@@ -270,6 +276,39 @@ def source_body_orders(clauses):
     return orders
 
 
+def _run_solver(cmd, timeout):
+    """Run a solver command line; return 'sat', 'unsat' or None."""
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True,
+                             timeout=timeout or None).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    for line in reversed(out.splitlines()):
+        line = line.strip()
+        if line in ("sat", "unsat"):
+            return line
+    return None
+
+
+def check_sat(smt2, timeout):
+    """'sat', 'unsat' or 'unknown', trying the z3 executable, then Eldarica (eld),
+    then the Z3 Python bindings. The executables are tried first: on these
+    instances the z3 executable is often much faster than the bindings, and
+    Eldarica succeeds on some instances on which Spacer diverges."""
+    import shutil
+    for cmd in (["z3", smt2], ["eld", smt2]):
+        if shutil.which(cmd[0]):
+            res = _run_solver(cmd, timeout)
+            if res:
+                return res
+    import z3
+    s0 = z3.SolverFor("HORN")
+    if timeout:
+        s0.set("timeout", int(timeout * 1000))
+    s0.add(z3.parse_smt2_file(smt2))
+    return str(s0.check())
+
+
 def z3_refutation(smt2, timeout, fun_of=lambda pred: None):
     """Return ('sat'|'unsat'|'unknown', [(depth, pred, [values])] in execution order).
 
@@ -277,16 +316,12 @@ def z3_refutation(smt2, timeout, fun_of=lambda pred: None):
     (fun_of) belongs to a different function than its parent is the summary of
     a call, and it is one level deeper than the clause that performs the call."""
     import z3
-    # 1) plain check with Z3's default preprocessing (much faster on sat
+    # 1) satisfiability, with the solvers' default settings (much faster on sat
     #    instances: proofs and disabled preprocessing are only needed to build
     #    a counterexample)
-    s0 = z3.SolverFor("HORN")
-    if timeout:
-        s0.set("timeout", int(timeout * 1000))
-    s0.add(z3.parse_smt2_file(smt2))
-    res = s0.check()
-    if res != z3.unsat:
-        return str(res), []
+    res = check_sat(smt2, timeout)
+    if res != "unsat":
+        return res, []
     # 2) unsat: solve again, in a context with proofs enabled, to get the refutation
     ctx = z3.Context(proof=True)
     s = z3.SolverFor("HORN", ctx=ctx)
@@ -298,7 +333,10 @@ def z3_refutation(smt2, timeout, fun_of=lambda pred: None):
     orders = source_body_orders(clauses)
     s.add(clauses)
     if s.check() != z3.unsat:
-        return "unknown", []
+        # Z3 did not reproduce the refutation within the timeout (with proofs and
+        # without preprocessing it can be much slower): ask Eldarica for it
+        steps = eld_refutation(smt2, timeout, orders, fun_of)
+        return ("unsat", steps) if steps is not None else ("unknown", [])
 
     steps = []
 
@@ -341,6 +379,63 @@ def z3_refutation(smt2, timeout, fun_of=lambda pred: None):
 
     walk(s.proof(), 0)
     return "unsat", steps
+
+
+_ELD_LINE = re.compile(r"^\s*(\d+):\s*(.*?)(?:\s*->\s*([\d,\s]+))?\s*$")
+
+
+def eld_refutation(smt2, timeout, orders, fun_of):
+    """The refutation computed by Eldarica (eld -cex), in the same form as
+    z3_refutation, or None. Eldarica prints the derivation of false as numbered
+    nodes "i: atom -> children"; it is walked like the Z3 proof."""
+    import shutil
+    if not shutil.which("eld"):
+        return None
+    try:
+        out = subprocess.run(["eld", "-cex", smt2], capture_output=True, text=True,
+                             timeout=timeout or None).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    lines = out.splitlines()
+    if not lines or lines[0].strip() != "unsat":
+        return None
+    nodes = {}
+    for line in lines[1:]:
+        m = _ELD_LINE.match(line)
+        if not m:
+            continue
+        atom, kids = m.group(2), m.group(3)
+        am = re.match(r"^([^(\s]+)(?:\((.*)\))?$", atom)
+        if not am:
+            continue
+        vals = [int(v) for v in am.group(2).split(",")] if am.group(2) else []
+        children = [int(k) for k in kids.split(",") if k.strip()] if kids else []
+        nodes[int(m.group(1))] = (am.group(1), vals, children)
+    if 0 not in nodes:
+        return None
+
+    steps = []
+
+    def walk(i, depth):
+        name, vals, children = nodes[i]
+        if name not in ("FALSE", "false"):
+            steps.append((depth, name, vals))
+        names = [nodes[c][0] for c in children]
+        order = orders.get((name, tuple(sorted(names))))
+        if order is not None:
+            pool, ordered = list(children), []
+            for n in order:
+                c = next(c for c in pool if nodes[c][0] == n)
+                pool.remove(c)
+                ordered.append(c)
+            children = ordered
+        parent = fun_of(name)
+        for c in children:
+            child = fun_of(nodes[c][0])
+            walk(c, depth + (1 if parent and child and child != parent else 0))
+
+    walk(0, 0)
+    return steps
 
 
 # ------------------------------------------------------------------------------

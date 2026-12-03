@@ -259,7 +259,7 @@ at('subO_array_allocation_size_t_bytes_memory_ptr_Block1_1', fun_call(subO_panic
 at('subO_array_dataslot_t_array$_t_address_$300_storage_ret', ret([var(v0)])).
 at('subO_array_dataslot_t_bytes_storage_ptr_Block0_1', mstore([var(v0), mem(0x00)])).
 nextlab('subO_array_dataslot_t_bytes_storage_ptr_Block0_1', 'subO_array_dataslot_t_bytes_storage_ptr_Block0_2').
-at('subO_array_dataslot_t_bytes_storage_ptr_Block0_2', keccak256([num(0x20), num(0x00)])).
+at('subO_array_dataslot_t_bytes_storage_ptr_Block0_2', asgn(var(v3), expr(keccak256([num(0x20), num(0x00)])))).
 nextlab('subO_array_dataslot_t_bytes_storage_ptr_Block0_2', 'subO_array_dataslot_t_bytes_storage_ptr_ret').
 at('subO_array_dataslot_t_bytes_storage_ptr_ret', ret([var(v3)])).
 at('subO_array_length_t_array$_t_address_$300_storage_ret', ret([num(0x012c)])).
@@ -553,7 +553,7 @@ at('subO_fun_pickWinner_131_Block0_27', asgn(var(v27), expr(add([var(v25), num(0
 nextlab('subO_fun_pickWinner_131_Block0_27', 'subO_fun_pickWinner_131_Block0_28').
 at('subO_fun_pickWinner_131_Block0_28', asgn(var(v28), expr(sload([var(v27)])))).
 nextlab('subO_fun_pickWinner_131_Block0_28', 'subO_fun_pickWinner_131_Block0_29').
-at('subO_fun_pickWinner_131_Block0_29', selfbalance([])).
+at('subO_fun_pickWinner_131_Block0_29', asgn(var(v29), expr(selfbalance))).
 nextlab('subO_fun_pickWinner_131_Block0_29', 'subO_fun_pickWinner_131_Block0_30').
 at('subO_fun_pickWinner_131_Block0_30', asgn(var(v31), expr(div([num(0x64), var(v29)])))).
 nextlab('subO_fun_pickWinner_131_Block0_30', 'subO_fun_pickWinner_131_Block0_31').
@@ -678,11 +678,11 @@ at('subO_storage_array_index_access_t_array$_t_address_$300_storage_Block1_1', f
 at('subO_store_literal_in_memory_c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470_ret', ret([])).
 at('subO_usr$random_Block0_1', asgn(var(v2), expr(mload([mem(0x40)])))).
 nextlab('subO_usr$random_Block0_1', 'subO_usr$random_Block0_2').
-at('subO_usr$random_Block0_2', prevrandao([])).
+at('subO_usr$random_Block0_2', asgn(var(v3), expr(prevrandao))).
 nextlab('subO_usr$random_Block0_2', 'subO_usr$random_Block0_3').
 at('subO_usr$random_Block0_3', mstore([var(v3), var(v2)])).
 nextlab('subO_usr$random_Block0_3', 'subO_usr$random_Block0_4').
-at('subO_usr$random_Block0_4', keccak256([num(0x20), var(v2)])).
+at('subO_usr$random_Block0_4', asgn(var(v5), expr(keccak256([num(0x20), var(v2)])))).
 nextlab('subO_usr$random_Block0_4', 'subO_usr$random_ret').
 at('subO_usr$random_ret', ret([var(v5)])).
 at('subO_zero_value_for_split_t_address_ret', ret([num(0x00)])).
