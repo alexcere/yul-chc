@@ -4,3 +4,4 @@ obj/*
 *.exclusivelock
 .DS_Store
 examples/*/*/*.t.*
+examples/*/*/*_invariant/

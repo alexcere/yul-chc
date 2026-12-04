@@ -47,8 +47,14 @@ def run_check(tag, pl, out, env_extra, timeout, transform_args):
     work = os.path.join(out, tag)
     if os.path.exists(work):
         shutil.rmtree(work)
-    shutil.copytree(src_dir, work,
-                    ignore=shutil.ignore_patterns("*.t.*", "*.smt2", "*-cexmap.pl"))
+    # Skip generated files and the output directories of this script, which
+    # may lie inside the example directory (copying them would recurse).
+    skip = shutil.ignore_patterns("*.t.*", "*.smt2", "*-cexmap.pl", "*_invariant")
+
+    def ignore(d, names):
+        return set(skip(d, names)) | {n for n in names
+                                      if os.path.abspath(os.path.join(d, n)) == out}
+    shutil.copytree(src_dir, work, ignore=ignore)
     wpl = os.path.join(work, name + ".pl")
     tpl = os.path.join(work, name + ".t.pl")
     smt = os.path.join(work, name + ".t.smt2")

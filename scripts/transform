@@ -33,6 +33,8 @@ if [[ -x "/usr/local/bin/gtime" ]]; then # installed by 'brew install gnu-time' 
   TIME_CMD="/usr/local/bin/gtime"
 elif [[ -x "/opt/homebrew/bin/gtime"  ]]; then  # installed by 'brew install gnu-time' on ARM macs
   TIME_CMD="/opt/homebrew/bin/gtime"
+elif [[ ! -x "$BASEDIR/ext/time" && -x "/usr/bin/time" ]]; then # GNU time on Linux
+  TIME_CMD="/usr/bin/time"
 else
 	TIME_DIR="$BASEDIR/ext"
 	TIME_CMD="${TIME_DIR}/time"
