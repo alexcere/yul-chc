@@ -840,28 +840,29 @@ eval(gt([V0,V1]),Env, V2,[X0=<Y0, V2=0|Cns]) :-
     eval_arg(V0,Env, Y0,C1), 
     eval_arg(V1,Env, X0,C2),
     append(C1,C2,Cns).
-%% slt
-% in YUL documentation the syntax is slt(x, y),  1 if x < y 0 otherwise, for signed numbers
-% in the Json file the input are inverted: slt(y, x)
-eval(slt([V0,V1]),Env, V2,[X0<Y0, V2=1|Cns]) :- 
+%% slt, sgt
+% in YUL documentation the syntax is slt(x, y) / sgt(x, y): 1 if x < y (x > y)
+% for signed numbers, 0 otherwise; in the Json file the inputs are inverted.
+% The operands are words, compared as two's complement integers: signed_word/3
+% gives the signed value of a word (two cases, by its most significant bit).
+eval(slt([V0,V1]),Env, V2,[SX<SY, V2=1|Cns]) :- 
+    signed_operands(V0,V1,Env, SX,SY,Cns).
+eval(slt([V0,V1]),Env, V2,[SX>=SY, V2=0|Cns]) :- 
+    signed_operands(V0,V1,Env, SX,SY,Cns).
+eval(sgt([V0,V1]), Env, V2,[SX>SY, V2=1|Cns]) :- 
+    signed_operands(V0,V1,Env, SX,SY,Cns).
+eval(sgt([V0,V1]), Env, V2,[SX=<SY, V2=0|Cns]) :- 
+    signed_operands(V0,V1,Env, SX,SY,Cns).
+
+signed_operands(V0,V1,Env, SX,SY,Cns) :-
     eval_arg(V0,Env, Y0,C1), 
     eval_arg(V1,Env, X0,C2),
-    append(C1,C2,Cns).
-eval(slt([V0,V1]),Env, V2,[X0>=Y0, V2=0|Cns]) :- 
-    eval_arg(V0,Env, Y0,C1), 
-    eval_arg(V1,Env, X0,C2),
-    append(C1,C2,Cns).
-%% sgt
-% in YUL documentation the syntax is sgt(x, y),  1 if x > y 0 otherwise, for signed numbers
-% in the Json file the input are inverted: sgt(y, x)
-eval(sgt([V0,V1]), Env, V2,[X0>Y0, V2=1|Cns]) :- 
-    eval_arg(V0,Env, Y0,C1), 
-    eval_arg(V1,Env, X0,C2),
-    append(C1,C2,Cns).
-eval(sgt([V0,V1]), Env, V2,[X0=<Y0, V2=0|Cns]) :- 
-    eval_arg(V0,Env, Y0,C1), 
-    eval_arg(V1,Env, X0,C2),
-    append(C1,C2,Cns).
+    signed_word(X0,SX,CX),
+    signed_word(Y0,SY,CY),
+    append([C1,C2,CX,CY],Cns).
+
+signed_word(X, S, [X < H, S = X]) :- H is 2^255.
+signed_word(X, S, [X >= H, S = X - W]) :- H is 2^255, W is 2^256.
 %% add
 % in YUL documentation the syntax is add(x, y) for the rule 'x + y', 
 % in the Json file the input are inverted: add(y, x) 
