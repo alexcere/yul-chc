@@ -10,18 +10,36 @@ This branch includes the sources of yul-chc: a proof-of-concept implementation o
 
 #### Notes
 
-yul-chc has been tested using SWI-Prolog version 9.2.9, Z3 version 4.15.4, and Eldarica version 2.2.1 
+yul-chc has been tested using SWI-Prolog version 9.2.9, Z3 version 4.15.4, Eldarica version 2.2.1, and solc 0.8.29-develop.2025.1.20+commit.e4dbdcc8 (see step 1). solc 0.8.30, through `scripts/sol2cfg.py`, has only been tested on the Operation examples.
 
 ### USAGE
 
 1. Translating Yul to CHCs
 
+First, generate the Yul CFG JSON of the contract (`FILENAME_intermediate.json`). There are two options:
+
+- **The `solc` build used for the benchmarks** in `examples/TPLP`: `0.8.29-develop.2025.1.20+commit.e4dbdcc8`, a development build of the Solidity compiler at commit `e4dbdcc8`. It reproduces the committed `*_intermediate.json` files exactly, and the names of its Yul functions contain the AST id of the Solidity function (`fun_offer_84`).
+
+  ```shell
+  $ python3 scripts/sol2cfg.py FILENAME.sol --solc PATH/TO/solc-0.8.29-e4dbdcc8
+  ```
+
+- **solc 0.8.30** (e.g. `solc-select install 0.8.30 && solc-select use 0.8.30`):
+
+  ```shell
+  $ python3 scripts/sol2cfg.py FILENAME.sol      # writes FILENAME_intermediate.json
+  ```
+
+  `sol2cfg.py` adapts the output of 0.8.30 to the format of the build above: it moves the deployed code (`subObjects`) next to the creation object and, when the contract declares no constructor, adds an empty `constructor_*` function and its call before the code that returns the runtime code (0.8.30 omits this call, and the translation ends the deployment code at it). The names of the Yul functions differ from those of the build above (`fun_offer` instead of `fun_offer_84`, `cleanup_uint256` instead of `cleanup_t_uint256`), so the labels in the `.aux.pl` files of the examples must be adapted.
+
+Then, from the `scripts` directory:
+
 ```shell
-$ python3 yul2chc
+$ python3 yul2chc.py
 ```
 The prompt will ask you to enter whath follows:
-- the full path to the Yul source file
-- the full path of the output file
+- the full path to the JSON file (FILENAME_intermediate.json)
+- the full path of the output directory, ending in `/`
 - the name of the output file (FILENAME)
 
 and produces as output a file named FILENAME.pl
@@ -49,10 +67,34 @@ $ z3 FILENAME.t.smt2
 5. Extracting a counterexample (when the CHCs are `unsat`)
 
 ```shell
-$ python3 scripts/cex.py FILENAME.t.smt2 [--sol FILENAME.sol] [--full] [--json]
+$ python3 scripts/cex.py FILENAME.t.smt2 [--sol FILENAME.sol] [--cfg FILENAME_intermediate.json] [--json]
+$ python3 scripts/cex.py FILENAME.t.smt2 --trace [--full] [--all]
 ```
 
-Step 2 also writes `FILENAME.t.pl-cexmap.pl`. This file maps every predicate `newK` introduced by the specialization to the Yul block it starts from, and maps each argument of `newK` to a Yul location: a local variable `vN`, a storage slot, a memory location or an EVM variable. `cex.py` asks Z3 (Python bindings, `pip install z3-solver`) for a refutation and maps its ground atoms back to the Yul program. It prints the counterexample as the sequence of Yul blocks that leads to the error, with the values of the Yul locations. Function calls are indented, and by default only changed values are shown (`--full` shows the whole state). With `--sol`, each block is also mapped to the Solidity function it comes from, using `solc --ast-compact-json`. The same `solc` version must be used to generate the Yul.
+Step 2 also writes `FILENAME.t.pl-cexmap.pl`. This file maps every predicate `newK` introduced by the specialization to the Yul block it starts from, and maps each argument of `newK` to a Yul location: a local variable `vN`, a storage slot, a memory location or an EVM variable. `cex.py` asks Z3 (Python bindings, `pip install z3-solver`) for a refutation and maps its ground atoms back to the Yul program. By default it prints a summary of the counterexample:
+
+```
+unsat: the property is violated.
+
+Failure      assertion failed (panic 0x01)
+             in positiveDifference [Operation_faulty.sol:5]
+             assert at Operation_faulty.sol:18
+Call         positiveDifference [Operation_faulty.sol:5]
+Arguments    uint256 x = 0x8000000000000000000000000000000000000000000000000000000000000001
+             uint256 y = 0x1
+Environment  msg.value = 0x0
+Storage      (no storage slot is tracked)
+```
+
+- **Failure**: the error configuration reached by the trace: a panic (with its code), or, in symbolic mode with a contract invariant, the return of the external function in a state that violates the invariant. It also gives the innermost Solidity function on the path to the error and, for an assertion, the line of the `assert` (all of them, if the function has several: the Yul CFG has no source locations).
+- **Call** and **Arguments**: the function that the transaction calls and the values of its parameters. In symbolic mode, these are the calldata words of the static ABI arguments; in deploy mode, the arguments given by `prop/3`.
+- **Environment** and **Storage**: the EVM variables and the tracked storage slots at the beginning of the call (in deploy mode, after the deployment and the updates of `prop/3`) and, for an invariant violation, at the end of the transaction. State variables are named using the storage layout.
+
+All values are in hexadecimal. They are one assignment that reaches the error, not necessarily the only one: values that the path does not constrain (e.g. EVM variables the function does not read) are arbitrary.
+
+The Solidity names come from `FILENAME.sol` (`--sol`, by default next to `FILENAME.t.smt2`), compiled with `solc --standard-json` (`--solc`, outputs `ast` and `storageLayout`). Yul functions are matched to Solidity functions by name, using the AST id in the Yul name (if any) to choose between functions with the same name. The Yul parameters come from the CFG JSON (`--cfg`, by default `FILENAME_intermediate.json` or `FILENAME.json`).
+
+`--trace` prints instead the sequence of Yul blocks that leads to the error, with the values of the Yul locations. Function calls are indented, and by default only changed values are shown (`--full` shows the whole state; `--all` also shows the arguments that are not Yul locations). `--json` prints the summary and the trace.
 
 ### Initial configurations
 

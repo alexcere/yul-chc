@@ -11,13 +11,22 @@ Given the specialized CHCs in SMT-LIBv2 (FILE.t.smt2, produced by
      stands for reachable(cf(cmd(Label,Cmd),Env1), cf(...,Env2)), and each of
      its arguments is a Yul location (local variable vN, storage slot, memory
      location or EVM global) of the entry (Env1) or exit (Env2) environment;
-  3. prints the counterexample as a sequence of Yul blocks with the values of
-     the Yul locations, and optionally the Solidity function each block
-     belongs to (--sol).
+  3. prints a summary of the counterexample: the failure, the function called
+     and its arguments, the EVM variables and the storage at the beginning of
+     the call (and at the end, for an invariant violation). With --trace, it
+     prints instead the sequence of Yul blocks with the values of the Yul
+     locations. All values are printed in hexadecimal.
+
+The Solidity source (--sol, by default FILE.sol next to FILE.t.smt2) gives the
+names of the functions, parameters and state variables (`solc --standard-json`,
+outputs `ast` and `storageLayout`), and the line of the assert. The Yul CFG
+(--cfg, by default FILE_intermediate.json) gives the parameters of the Yul
+functions.
 
 Usage:
   python3 scripts/cex.py FILE.t.smt2 [--map FILE.t.pl-cexmap.pl] [--sol FILE.sol]
-                         [--timeout SECONDS] [--json] [--all]
+                         [--cfg FILE_intermediate.json] [--timeout SECONDS]
+                         [--trace [--full] [--all]] [--json]
 """
 
 import argparse
@@ -439,52 +448,135 @@ def eld_refutation(smt2, timeout, orders, fun_of):
 
 
 # ------------------------------------------------------------------------------
-# Solidity mapping (function level)
+# Solidity and Yul CFG information
 # ------------------------------------------------------------------------------
 
-_AST_ID = re.compile(r"_(\d+)_(?:Block\d+|ret|deployed)")
+def _line_of(src_field, text):
+    start = int(src_field.split(":")[0])
+    return text[:start].count(b"\n") + 1
 
 
-def solidity_functions(sol, solc):
-    """AST id -> 'file:line name' using `solc --ast-compact-json`."""
+def solidity_info(sol, solc):
+    """Functions (by AST id), state variables (by slot) of a Solidity file, from
+    `solc --standard-json` with the outputs ast and storageLayout.
+
+    funcs: id -> dict(name, kind, line, params [(name, type)], asserts [line])
+    storage: contract name -> {slot: [variable names]}"""
+    info = {"file": os.path.basename(sol), "funcs": {}, "storage": {}}
+    name = os.path.basename(sol)
+    inp = {"language": "Solidity", "sources": {name: {"urls": [name]}},
+           "settings": {"outputSelection": {"*": {"*": ["storageLayout"], "": ["ast"]}}}}
     try:
-        out = subprocess.run([solc, "--ast-compact-json", sol], capture_output=True,
-                             text=True, check=True).stdout
-    except (OSError, subprocess.CalledProcessError) as e:
-        print(f"warning: cannot run {solc}: {e}", file=sys.stderr)
-        return {}
-    with open(sol) as f:
-        src = f.read().encode()
-    ids = {}
-    # solc prints a header before each JSON document
-    for chunk in re.split(r"^=+.*?=+\s*$", out, flags=re.M):
-        chunk = chunk.strip()
-        if not chunk.startswith("{"):
-            continue
-        stack = [json.loads(chunk)]
+        out = subprocess.run([solc, "--standard-json", "--allow-paths", "."],
+                             input=json.dumps(inp), capture_output=True, text=True,
+                             cwd=os.path.dirname(os.path.abspath(sol)) or ".").stdout
+        d = json.loads(out)
+    except (OSError, ValueError) as e:
+        print(f"warning: cannot run {solc} on {sol}: {e}", file=sys.stderr)
+        return None
+    errors = [e for e in d.get("errors", []) if e.get("severity") == "error"]
+    if errors or "sources" not in d:
+        print(f"warning: {solc} failed on {sol}: "
+              f"{errors[0].get('message') if errors else 'no output'}", file=sys.stderr)
+        return None
+    with open(sol, "rb") as f:
+        text = f.read()
+    for src in d["sources"].values():
+        stack = [src.get("ast", {})]
         while stack:
             n = stack.pop()
-            if isinstance(n, dict):
-                if "id" in n and "src" in n and n.get("nodeType") in (
-                        "FunctionDefinition", "ContractDefinition", "ModifierDefinition"):
-                    start = int(n["src"].split(":")[0])
-                    line = src[:start].count(b"\n") + 1
-                    name = n.get("name") or n.get("kind", "")
-                    ids[n["id"]] = f"{os.path.basename(sol)}:{line} {n['nodeType'][:-10].lower()} {name}"
-                stack.extend(n.values())
-            elif isinstance(n, list):
+            if isinstance(n, list):
                 stack.extend(n)
-    return ids
+                continue
+            if not isinstance(n, dict):
+                continue
+            if n.get("nodeType") in ("FunctionDefinition", "ModifierDefinition"):
+                params = [(p.get("name", ""), p.get("typeDescriptions", {}).get("typeString", ""))
+                          for p in n.get("parameters", {}).get("parameters", [])]
+                asserts = []
+                body = [n.get("body")]
+                while body:
+                    b = body.pop()
+                    if isinstance(b, list):
+                        body.extend(b)
+                    elif isinstance(b, dict):
+                        e = b.get("expression")
+                        if b.get("nodeType") == "FunctionCall" and isinstance(e, dict) \
+                                and e.get("nodeType") == "Identifier" and e.get("name") == "assert":
+                            asserts.append(_line_of(b["src"], text))
+                        body.extend(b.values())
+                info["funcs"][n["id"]] = dict(
+                    name=n.get("name") or n.get("kind", ""), kind=n.get("kind", "modifier"),
+                    line=_line_of(n["src"], text), params=params, asserts=sorted(asserts))
+            stack.extend(n.values())
+    for contracts in d.get("contracts", {}).values():
+        for cname, outs in contracts.items():
+            slots = {}
+            for v in (outs.get("storageLayout") or {}).get("storage", []):
+                slots.setdefault(int(v["slot"]), []).append(v["label"])
+            info["storage"][cname] = slots
+    return info
 
 
-def solidity_of(label, ids):
-    m = _AST_ID.search(str(label))
-    return ids.get(int(m.group(1))) if m and ids else None
+_YUL_FUN = re.compile(r"^(?:subO_|obj_)?(?P<kind>external_fun|fun|modifier|constructor)_"
+                      r"(?P<name>.+?)(?:_(?P<id>\d+))?(?:_inner)?$")
+
+
+def solidity_function(yul_fun, info):
+    """The Solidity function (dict of solidity_info) of a Yul function name such
+    as subO_fun_offer_84: by name, using the AST id only to choose among
+    functions with the same name (the ids depend on the solc version)."""
+    m = _YUL_FUN.match(yul_fun or "")
+    if not m or not info:
+        return None
+    name, fid = m.group("name"), m.group("id")
+    if m.group("kind") == "constructor":
+        cands = [f for f in info["funcs"].values() if f["kind"] == "constructor"]
+    else:
+        cands = [f for f in info["funcs"].values() if f["name"] == name]
+    if fid and int(fid) in info["funcs"] and info["funcs"][int(fid)] in cands:
+        return info["funcs"][int(fid)]
+    return cands[0] if len(cands) == 1 else None
+
+
+def yul_cfg_info(path):
+    """(contract name, {Yul function name: [argument variables]}) from the CFG
+    JSON; the names get the prefixes of the facts (subO_ deployed, obj_ creation)."""
+    try:
+        with open(path) as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None, {}
+    key, cfg = next(iter(d.items()))
+    args = {}
+
+    def walk(obj, prefix):
+        for fname, fdata in obj.get("functions", {}).items():
+            args[prefix + fname] = fdata.get("arguments", [])
+
+    for k, v in cfg.items():
+        if k == "subObjects" and isinstance(v, dict):
+            for sk, sv in v.items():
+                if isinstance(sv, dict) and sk.endswith("_deployed"):
+                    walk(sv, "subO_")
+        elif isinstance(v, dict):
+            walk(v, "obj_")
+    return key.split(":")[-1], args
 
 
 # ------------------------------------------------------------------------------
 # Main
 # ------------------------------------------------------------------------------
+
+def loc_key(loc):
+    """A Yul location as a tuple: ('glb', K) | ('cd', N) | ('mem', K) | ('stk', V)."""
+    if isinstance(loc, Term) and len(loc.args) == 1:
+        k = loc.args[0]
+        if loc.functor == "glb" and isinstance(k, Term) and k.functor == "cd":
+            return ("cd", k.args[0])
+        return (loc.functor, k)
+    return ("other", show_term(loc))
+
 
 def build_trace(steps, cmap):
     """Join the ground atoms of the refutation with the counterexample map."""
@@ -497,6 +589,7 @@ def build_trace(steps, cmap):
             print(f"warning: arity mismatch for {pred}: map {d['arity']}, solver {len(vals)}",
                   file=sys.stderr)
         entry, exit_, aux, local = {}, {}, {}, set()
+        raw_in, raw_out = {}, {}
         for i, v in enumerate(vals, start=1):
             locs = cmap.args.get(pred, {}).get(i, [])
             if not locs:
@@ -504,11 +597,13 @@ def build_trace(steps, cmap):
             for side, loc in locs:
                 name = loc_name(loc)
                 (entry if side == "in" else exit_)[name] = v
+                (raw_in if side == "in" else raw_out)[loc_key(loc)] = v
                 if isinstance(loc, Term) and loc.functor == "stk":
                     local.add(name)
         trace.append(dict(depth=depth, pred=pred, label=d["entry"], cmd=show_term(d["cmd"]),
-                          exit_label=d["exit"], entry=entry, exit=exit_, aux=aux,
-                          locals=sorted(local)))
+                          exit_label=d["exit"], exit_cmd=show_term(d["exit_cmd"]),
+                          entry=entry, exit=exit_, aux=aux, locals=sorted(local),
+                          raw_in=raw_in, raw_out=raw_out))
     return trace
 
 
@@ -548,25 +643,167 @@ def _function_of(label):
     return _BLOCK.sub("", str(label))
 
 
-def fmt_vals(vals):
-    return " ".join(f"{k}={show_term(v)}" for k, v in vals.items())
+def fmt_value(v):
+    """Values are printed in hexadecimal."""
+    if isinstance(v, bool):
+        return str(v).lower()
+    if isinstance(v, int):
+        return hex(v)
+    return str(v)
 
+
+def fmt_vals(vals):
+    return " ".join(f"{k}={fmt_value(v)}" for k, v in vals.items())
+
+
+# ------------------------------------------------------------------------------
+# Summary
+# ------------------------------------------------------------------------------
+
+PANICS = {0x01: "assertion failed", 0x11: "arithmetic overflow or underflow",
+          0x12: "division or modulo by zero", 0x21: "invalid enum conversion",
+          0x22: "invalid storage byte array", 0x31: "pop on an empty array",
+          0x32: "array index out of bounds", 0x41: "out of memory",
+          0x51: "call to a zero-initialized function"}
+
+_DYNAMIC = re.compile(r"\[\]|^string|^bytes( |$)|mapping")
+
+
+def _sol_where(f, info):
+    return f"{f['name']} [{info['file']}:{f['line']}]" if f and info else None
+
+
+def build_summary(trace, sol, yul_args, contract):
+    """The failure, the call and its arguments, the EVM variables and the
+    storage at the beginning of the call (and at the end of the trace)."""
+    last = trace[-1]
+    sfun = lambda st: solidity_function(_function_of(st["label"]), sol)  # noqa: E731
+
+    # the call: the first step in the deployed code (after the deployment, if any)
+    call = next((st for st in trace if str(st["label"]).startswith("subO_")), trace[0])
+    call_fun = _function_of(call["label"])
+    call_sol = sfun(call)
+
+    # the failure: the last segment of the trace ends at the error configuration
+    m = re.search(r"panic_error_0x([0-9a-fA-F]+)", str(last["exit_label"]))
+    if m:
+        code = int(m.group(1), 16)
+        kind = f"{PANICS.get(code, 'panic')} (panic 0x{code:02x})"
+    elif str(last["exit_label"]) == "tx_end" or "return" in last["exit_cmd"] \
+            or str(last["exit_label"]).endswith("_ret"):
+        kind = f"invariant violated when {call_sol['name'] if call_sol else call_fun} returns"
+        code = None
+    else:
+        kind = f"error configuration {last['exit_label']}: {last['exit_cmd']}"
+        code = None
+    # the innermost Solidity function on the path to the error
+    fail_sol, fail_fun = None, None
+    for st in reversed(trace):
+        f = sfun(st)
+        if f:
+            fail_sol, fail_fun = f, _function_of(st["label"])
+            break
+    if fail_fun is None:
+        fail_fun = _function_of(last["label"])
+    where = _sol_where(fail_sol, sol) or fail_fun
+    assert_lines = fail_sol["asserts"] if (fail_sol and code == 0x01) else []
+
+    # arguments
+    args = []
+    params = call_sol["params"] if call_sol else []
+    if call_fun.startswith("subO_external_fun_"):
+        # symbolic calldata: parameter i is the word at offset 4 + 32*i
+        n = len(params) if call_sol else len([k for k in call["raw_in"] if k[0] == "cd"]) - 1
+        for i in range(max(n, 0)):
+            pname, ptype = params[i] if i < len(params) else (f"arg{i}", "")
+            v = call["raw_in"].get(("cd", 4 + 32 * i))
+            note = " (dynamic type: offset word)" if _DYNAMIC.search(ptype) else ""
+            args.append((pname or f"arg{i}", ptype, v, note))
+    else:
+        for i, var in enumerate(yul_args.get(call_fun, [])):
+            pname, ptype = params[i] if i < len(params) else (var, "")
+            args.append((pname or var, ptype, call["raw_in"].get(("stk", var)), ""))
+
+    # EVM variables and storage at the beginning of the call, and at the end
+    env = {k[1]: v for k, v in call["raw_in"].items()
+           if k[0] == "glb" and isinstance(k[1], str) and k[1] != "cd_size"}
+    st_in = {k[1]: v for k, v in call["raw_in"].items()
+             if k[0] == "glb" and isinstance(k[1], int)}
+    st_end = {k[1]: v for k, v in last["raw_in"].items() if k[0] == "glb" and isinstance(k[1], int)}
+    st_end.update({k[1]: v for k, v in last["raw_out"].items()
+                   if k[0] == "glb" and isinstance(k[1], int)})
+    names = (sol or {}).get("storage", {})
+    slots = names.get(contract) or {k: v for c in names.values() for k, v in c.items()}
+    storage = [dict(slot=k, variables=slots.get(k, []), entry=st_in.get(k), end=st_end.get(k))
+               for k in sorted(set(st_in) | set(st_end))]
+    return dict(failure=kind, panic=code, function=fail_fun,
+                solidity=_sol_where(fail_sol, sol),
+                assert_lines=assert_lines, where=where,
+                call=call_fun, call_solidity=_sol_where(call_sol, sol),
+                arguments=[dict(name=a, type=t, value=v, note=n) for a, t, v, n in args],
+                environment=env, storage=storage, show_end=code is None)
+
+
+def print_summary(sm, sol):
+    print("unsat: the property is violated.\n")
+    w = 13
+    print(f"{'Failure':{w}}{sm['failure']}")
+    print(f"{'':{w}}in {sm['where']}")
+    if sm["assert_lines"]:
+        f = sol["file"] if sol else ""
+        lines = ", ".join(str(n) for n in sm["assert_lines"])
+        if len(sm["assert_lines"]) == 1:
+            print(f"{'':{w}}assert at {f}:{lines}")
+        else:
+            print(f"{'':{w}}one of the asserts at {f}:{lines}")
+    print(f"{'Call':{w}}{sm['call_solidity'] or sm['call']}")
+    if sm["arguments"]:
+        for i, a in enumerate(sm["arguments"]):
+            t = f"{a['type']} " if a["type"] else ""
+            print(f"{'Arguments' if i == 0 else '':{w}}{t}{a['name']} = "
+                  f"{fmt_value(a['value']) if a['value'] is not None else '?'}{a['note']}")
+    else:
+        print(f"{'Arguments':{w}}(none)")
+    env = "  ".join(f"{k} = {fmt_value(v)}" for k, v in sm["environment"].items())
+    print(f"{'Environment':{w}}{env or '(none)'}")
+    if not sm["storage"]:
+        print(f"{'Storage':{w}}(no storage slot is tracked)")
+        return
+    rows = [(hex(s["slot"]), ", ".join(s["variables"]) or "-", fmt_value(s["entry"]),
+             fmt_value(s["end"]) if sm["show_end"] else "") for s in sm["storage"]]
+    head = ("slot", "variable", "entry", "end" if sm["show_end"] else "")
+    widths = [max(len(r[i]) for r in rows + [head]) for i in range(4)]
+    for i, r in enumerate([head] + rows):
+        line = "  ".join(c.ljust(widths[j]) for j, c in enumerate(r)).rstrip()
+        if sm["show_end"] and i > 0 and r[2] != r[3]:
+            line += "   (changed)"
+        print(f"{'Storage' if i == 0 else '':{w}}{line}")
+
+
+# ------------------------------------------------------------------------------
+# Main
+# ------------------------------------------------------------------------------
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("smt2", help="specialized CHCs (FILE.t.smt2)")
     ap.add_argument("--map", help="counterexample map (default: FILE.t.pl-cexmap.pl)")
-    ap.add_argument("--sol", help="Solidity source, to map blocks to Solidity functions")
+    ap.add_argument("--sol", help="Solidity source (default: FILE.sol, if it exists)")
     ap.add_argument("--solc", default="solc", help="solc executable (default: solc)")
+    ap.add_argument("--cfg", help="Yul CFG JSON (default: FILE_intermediate.json or FILE.json)")
     ap.add_argument("--timeout", type=float, default=0, help="solver timeout in seconds")
-    ap.add_argument("--json", action="store_true", help="print the trace as JSON")
+    ap.add_argument("--json", action="store_true", help="print the summary and the trace as JSON")
+    ap.add_argument("--trace", action="store_true",
+                    help="print the Yul trace instead of the summary")
     ap.add_argument("--full", action="store_true",
-                    help="print the whole state at each step (default: changed values only)")
+                    help="with --trace: print the whole state at each step "
+                         "(default: changed values only)")
     ap.add_argument("--all", action="store_true",
-                    help="also print arguments that are not Yul locations")
+                    help="with --trace: also print arguments that are not Yul locations")
     a = ap.parse_args()
 
+    base = re.sub(r"\.t\.smt2$|\.smt2$", "", a.smt2)
     cmap_path = a.map or re.sub(r"\.smt2$", ".pl", a.smt2) + "-cexmap.pl"
     if not os.path.exists(cmap_path):
         sys.exit(f"error: counterexample map {cmap_path} not found "
@@ -582,25 +819,45 @@ def main():
         msg = {"sat": "sat: the property holds, no counterexample",
                "unknown": "unknown: the solver gave up (timeout or incompleteness)"}
         if a.json:
-            print(json.dumps({"result": result, "trace": []}))
+            print(json.dumps({"result": result, "summary": None, "trace": []}))
         else:
             print(msg.get(result, result))
         return
 
     trace = build_trace(steps, cmap)
-    ids = solidity_functions(a.sol, a.solc) if a.sol else {}
+    sol_path = a.sol or (base + ".sol" if os.path.exists(base + ".sol") else None)
+    sol = solidity_info(sol_path, a.solc) if sol_path else None
+    cfg_path = a.cfg or next((p for p in (base + "_intermediate.json", base + ".json")
+                              if os.path.exists(p)), None)
+    contract, yul_args = yul_cfg_info(cfg_path) if cfg_path else (None, {})
+    if not cfg_path:
+        print("warning: no Yul CFG JSON found (--cfg): arguments are not named",
+              file=sys.stderr)
     for st in trace:
-        st["solidity"] = solidity_of(st["label"], ids)
+        f = solidity_function(_function_of(st["label"]), sol)
+        st["solidity"] = _sol_where(f, sol)
+    summary = build_summary(trace, sol, yul_args, contract) if trace else None
 
     if a.json:
-        print(json.dumps({"result": "unsat", "trace": trace}, default=str, indent=2))
+        for st in trace:
+            st.pop("raw_in", None)
+            st.pop("raw_out", None)
+        print(json.dumps({"result": "unsat", "summary": summary, "trace": trace},
+                         default=str, indent=2))
+        return
+
+    if not a.trace:
+        if summary:
+            print_summary(summary, sol)
+        else:
+            print("unsat: the property is violated (empty trace).")
         return
 
     print("unsat: the property is violated. Counterexample (Yul trace):")
     for n, (st, (ch, ex)) in enumerate(zip(trace, changed_values(trace)), start=1):
         ind = "    " * st["depth"]
-        sol = f"   [{st['solidity']}]" if st["solidity"] else ""
-        print(f"\n{ind}[{n}] {st['label']}  ({st['pred']}){sol}")
+        sl = f"   [{st['solidity']}]" if st["solidity"] else ""
+        print(f"\n{ind}[{n}] {st['label']}  ({st['pred']}){sl}")
         print(f"{ind}     cmd : {st['cmd']}")
         entry = st["entry"] if a.full else ch
         if entry:

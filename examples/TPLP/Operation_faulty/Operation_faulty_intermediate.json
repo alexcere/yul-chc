@@ -1,6 +1,6 @@
 {
-    "Operation_bug.sol:Operation": {
-        "Operation_39": {
+    "Operation_faulty.sol:Operation": {
+        "Operation_58": {
             "blocks": [
                 {
                     "exit": {
@@ -49,7 +49,7 @@
                     "instructions": [
                         {
                             "in": [],
-                            "op": "constructor_Operation_39",
+                            "op": "constructor_Operation_58",
                             "out": []
                         },
                         {
@@ -61,7 +61,7 @@
                         },
                         {
                             "builtinArgs": [
-                                "Operation_39_deployed"
+                                "Operation_58_deployed"
                             ],
                             "in": [],
                             "op": "datasize",
@@ -71,7 +71,7 @@
                         },
                         {
                             "builtinArgs": [
-                                "Operation_39_deployed"
+                                "Operation_58_deployed"
                             ],
                             "in": [],
                             "op": "dataoffset",
@@ -90,7 +90,7 @@
                         },
                         {
                             "builtinArgs": [
-                                "Operation_39_deployed"
+                                "Operation_58_deployed"
                             ],
                             "in": [],
                             "op": "datasize",
@@ -154,7 +154,7 @@
                     "numReturns": 1,
                     "type": "Function"
                 },
-                "constructor_Operation_39": {
+                "constructor_Operation_58": {
                     "arguments": [],
                     "blocks": [
                         {
@@ -198,7 +198,7 @@
             }
         },
         "subObjects": {
-            "Operation_39_deployed": {
+            "Operation_58_deployed": {
                 "blocks": [
                     {
                         "exit": {
@@ -332,7 +332,7 @@
                         "instructions": [
                             {
                                 "in": [],
-                                "op": "external_fun_positiveDifference_38",
+                                "op": "external_fun_positiveDifference_57",
                                 "out": []
                             }
                         ],
@@ -833,6 +833,26 @@
                         "numReturns": 0,
                         "type": "Function"
                     },
+                    "cleanup_t_int256": {
+                        "arguments": [
+                            "v0"
+                        ],
+                        "blocks": [
+                            {
+                                "exit": {
+                                    "returnValues": [
+                                        "v0"
+                                    ],
+                                    "type": "FunctionReturn"
+                                },
+                                "id": "Block0",
+                                "instructions": []
+                            }
+                        ],
+                        "entry": "Block0",
+                        "numReturns": 1,
+                        "type": "Function"
+                    },
                     "cleanup_t_rational_0_by_1": {
                         "arguments": [
                             "v0"
@@ -867,6 +887,104 @@
                                 },
                                 "id": "Block0",
                                 "instructions": []
+                            }
+                        ],
+                        "entry": "Block0",
+                        "numReturns": 1,
+                        "type": "Function"
+                    },
+                    "convert_t_int256_to_t_uint256": {
+                        "arguments": [
+                            "v0"
+                        ],
+                        "blocks": [
+                            {
+                                "exit": {
+                                    "returnValues": [
+                                        "v4"
+                                    ],
+                                    "type": "FunctionReturn"
+                                },
+                                "id": "Block0",
+                                "instructions": [
+                                    {
+                                        "in": [
+                                            "v0"
+                                        ],
+                                        "op": "cleanup_t_int256",
+                                        "out": [
+                                            "v2"
+                                        ]
+                                    },
+                                    {
+                                        "in": [
+                                            "v2"
+                                        ],
+                                        "op": "identity",
+                                        "out": [
+                                            "v3"
+                                        ]
+                                    },
+                                    {
+                                        "in": [
+                                            "v3"
+                                        ],
+                                        "op": "cleanup_t_uint256",
+                                        "out": [
+                                            "v4"
+                                        ]
+                                    }
+                                ],
+                                "type": "FunctionCall"
+                            }
+                        ],
+                        "entry": "Block0",
+                        "numReturns": 1,
+                        "type": "Function"
+                    },
+                    "convert_t_rational_0_by_1_to_t_int256": {
+                        "arguments": [
+                            "v0"
+                        ],
+                        "blocks": [
+                            {
+                                "exit": {
+                                    "returnValues": [
+                                        "v4"
+                                    ],
+                                    "type": "FunctionReturn"
+                                },
+                                "id": "Block0",
+                                "instructions": [
+                                    {
+                                        "in": [
+                                            "v0"
+                                        ],
+                                        "op": "cleanup_t_rational_0_by_1",
+                                        "out": [
+                                            "v2"
+                                        ]
+                                    },
+                                    {
+                                        "in": [
+                                            "v2"
+                                        ],
+                                        "op": "identity",
+                                        "out": [
+                                            "v3"
+                                        ]
+                                    },
+                                    {
+                                        "in": [
+                                            "v3"
+                                        ],
+                                        "op": "cleanup_t_int256",
+                                        "out": [
+                                            "v4"
+                                        ]
+                                    }
+                                ],
+                                "type": "FunctionCall"
                             }
                         ],
                         "entry": "Block0",
@@ -922,7 +1040,56 @@
                         "numReturns": 1,
                         "type": "Function"
                     },
-                    "external_fun_positiveDifference_38": {
+                    "convert_t_uint256_to_t_int256": {
+                        "arguments": [
+                            "v0"
+                        ],
+                        "blocks": [
+                            {
+                                "exit": {
+                                    "returnValues": [
+                                        "v4"
+                                    ],
+                                    "type": "FunctionReturn"
+                                },
+                                "id": "Block0",
+                                "instructions": [
+                                    {
+                                        "in": [
+                                            "v0"
+                                        ],
+                                        "op": "cleanup_t_uint256",
+                                        "out": [
+                                            "v2"
+                                        ]
+                                    },
+                                    {
+                                        "in": [
+                                            "v2"
+                                        ],
+                                        "op": "identity",
+                                        "out": [
+                                            "v3"
+                                        ]
+                                    },
+                                    {
+                                        "in": [
+                                            "v3"
+                                        ],
+                                        "op": "cleanup_t_int256",
+                                        "out": [
+                                            "v4"
+                                        ]
+                                    }
+                                ],
+                                "type": "FunctionCall"
+                            }
+                        ],
+                        "entry": "Block0",
+                        "numReturns": 1,
+                        "type": "Function"
+                    },
+                    "external_fun_positiveDifference_57": {
                         "arguments": [],
                         "blocks": [
                             {
@@ -975,7 +1142,7 @@
                                             "v4",
                                             "v3"
                                         ],
-                                        "op": "fun_positiveDifference_38",
+                                        "op": "fun_positiveDifference_57",
                                         "out": [
                                             "v5"
                                         ]
@@ -1037,7 +1204,7 @@
                         "numReturns": 0,
                         "type": "Function"
                     },
-                    "fun_positiveDifference_38": {
+                    "fun_positiveDifference_57": {
                         "arguments": [
                             "v0",
                             "v1"
@@ -1193,7 +1360,7 @@
                                     },
                                     {
                                         "in": [],
-                                        "op": "zero_value_for_split_t_uint256",
+                                        "op": "zero_value_for_split_t_int256",
                                         "out": [
                                             "v18"
                                         ]
@@ -1281,8 +1448,8 @@
                                 "instructions": [
                                     {
                                         "in": [
-                                            "v0",
-                                            "v1"
+                                            "v1",
+                                            "v0"
                                         ],
                                         "op": "sub",
                                         "out": [
@@ -1320,10 +1487,12 @@
                                     "Block7"
                                 ],
                                 "exit": {
-                                    "returnValues": [
-                                        "v25"
+                                    "cond": "v30",
+                                    "targets": [
+                                        "Block10",
+                                        "Block9"
                                     ],
-                                    "type": "FunctionReturn"
+                                    "type": "ConditionalJump"
                                 },
                                 "id": "Block5",
                                 "instructions": [
@@ -1334,21 +1503,12 @@
                                         ],
                                         "op": "PhiFunction",
                                         "out": [
-                                            "v25"
+                                            "v34"
                                         ]
                                     },
                                     {
                                         "in": [
-                                            "0x00"
-                                        ],
-                                        "op": "convert_t_rational_0_by_1_to_t_uint256",
-                                        "out": [
-                                            "v26"
-                                        ]
-                                    },
-                                    {
-                                        "in": [
-                                            "v25"
+                                            "v1"
                                         ],
                                         "op": "cleanup_t_uint256",
                                         "out": [
@@ -1357,23 +1517,202 @@
                                     },
                                     {
                                         "in": [
-                                            "v26",
-                                            "v27"
+                                            "v0"
                                         ],
-                                        "op": "gt",
+                                        "op": "cleanup_t_uint256",
                                         "out": [
                                             "v28"
                                         ]
                                     },
                                     {
                                         "in": [
+                                            "v27",
                                             "v28"
+                                        ],
+                                        "op": "gt",
+                                        "out": [
+                                            "v29"
+                                        ]
+                                    },
+                                    {
+                                        "in": [
+                                            "0x00",
+                                            "v29"
+                                        ],
+                                        "op": "eq",
+                                        "out": [
+                                            "v30"
+                                        ]
+                                    }
+                                ],
+                                "type": "BuiltinCall"
+                            },
+                            {
+                                "exit": {
+                                    "targets": [
+                                        "Block8"
+                                    ],
+                                    "type": "Jump"
+                                },
+                                "id": "Block10",
+                                "instructions": []
+                            },
+                            {
+                                "exit": {
+                                    "targets": [
+                                        "Block8"
+                                    ],
+                                    "type": "Jump"
+                                },
+                                "id": "Block9",
+                                "instructions": []
+                            },
+                            {
+                                "entries": [
+                                    "Block9",
+                                    "Block10"
+                                ],
+                                "exit": {
+                                    "cond": "v37",
+                                    "targets": [
+                                        "Block12",
+                                        "Block11"
+                                    ],
+                                    "type": "ConditionalJump"
+                                },
+                                "id": "Block8",
+                                "instructions": [
+                                    {
+                                        "in": [
+                                            "v1",
+                                            "v0"
+                                        ],
+                                        "op": "PhiFunction",
+                                        "out": [
+                                            "v31"
+                                        ]
+                                    },
+                                    {
+                                        "in": [
+                                            "v31"
+                                        ],
+                                        "op": "convert_t_uint256_to_t_int256",
+                                        "out": [
+                                            "v32"
+                                        ]
+                                    },
+                                    {
+                                        "in": [
+                                            "0x00"
+                                        ],
+                                        "op": "convert_t_rational_0_by_1_to_t_int256",
+                                        "out": [
+                                            "v35"
+                                        ]
+                                    },
+                                    {
+                                        "in": [
+                                            "v34"
+                                        ],
+                                        "op": "cleanup_t_int256",
+                                        "out": [
+                                            "v36"
+                                        ]
+                                    },
+                                    {
+                                        "in": [
+                                            "v35",
+                                            "v36"
+                                        ],
+                                        "op": "sgt",
+                                        "out": [
+                                            "v37"
+                                        ]
+                                    }
+                                ],
+                                "type": "BuiltinCall"
+                            },
+                            {
+                                "entries": [
+                                    "Block8",
+                                    "Block11"
+                                ],
+                                "exit": {
+                                    "returnValues": [
+                                        "v43"
+                                    ],
+                                    "type": "FunctionReturn"
+                                },
+                                "id": "Block12",
+                                "instructions": [
+                                    {
+                                        "in": [
+                                            "v37",
+                                            "v40"
+                                        ],
+                                        "op": "PhiFunction",
+                                        "out": [
+                                            "v41"
+                                        ]
+                                    },
+                                    {
+                                        "in": [
+                                            "v41"
                                         ],
                                         "op": "assert_helper",
                                         "out": []
+                                    },
+                                    {
+                                        "in": [
+                                            "v34"
+                                        ],
+                                        "op": "convert_t_int256_to_t_uint256",
+                                        "out": [
+                                            "v43"
+                                        ]
                                     }
                                 ],
                                 "type": "FunctionCall"
+                            },
+                            {
+                                "exit": {
+                                    "targets": [
+                                        "Block12"
+                                    ],
+                                    "type": "Jump"
+                                },
+                                "id": "Block11",
+                                "instructions": [
+                                    {
+                                        "in": [
+                                            "v32"
+                                        ],
+                                        "op": "cleanup_t_int256",
+                                        "out": [
+                                            "v38"
+                                        ]
+                                    },
+                                    {
+                                        "in": [
+                                            "v34"
+                                        ],
+                                        "op": "cleanup_t_int256",
+                                        "out": [
+                                            "v39"
+                                        ]
+                                    },
+                                    {
+                                        "in": [
+                                            "v38",
+                                            "v39"
+                                        ],
+                                        "op": "slt",
+                                        "out": [
+                                            "v40"
+                                        ]
+                                    }
+                                ],
+                                "type": "BuiltinCall"
                             }
                         ],
                         "entry": "Block0",
@@ -1806,6 +2145,24 @@
                         ],
                         "entry": "Block0",
                         "numReturns": 0,
+                        "type": "Function"
+                    },
+                    "zero_value_for_split_t_int256": {
+                        "arguments": [],
+                        "blocks": [
+                            {
+                                "exit": {
+                                    "returnValues": [
+                                        "0x00"
+                                    ],
+                                    "type": "FunctionReturn"
+                                },
+                                "id": "Block0",
+                                "instructions": []
+                            }
+                        ],
+                        "entry": "Block0",
+                        "numReturns": 1,
                         "type": "Function"
                     },
                     "zero_value_for_split_t_uint256": {

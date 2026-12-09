@@ -35,9 +35,7 @@ prop(Env1, Cf0, []) :-
     entry_function(subO_external_fun_transferOwnership_82, F),
     external_call(F, Env1, Cf0).
 
-% contract invariant: assumed at the beginning of a transaction and checked
-% at its end in symbolic mode; YULCHC_CHECK=init checks it after deployment
-inv(Env, [Owner < Addr]) :-       % the owner slot holds an address
-    slot_value(Env, 0, Owner), Addr is 2^160.
+% no contract invariant (inv/2) is needed: the assertion is checked right after
+% the sstore of the new owner, so it does not depend on the initial storage
 
 :- initialization(detect_jps).
