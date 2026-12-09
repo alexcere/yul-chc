@@ -391,7 +391,7 @@ tr(cf(cmd(L, cj(V0,L1,_L2)), Env), cf(cmd(L1,C), Env), [X0=0|Cns]) :-
     enabled(L),
     eval_arg(V0,Env, X0,Cns), % TODO: sempre local, quindi lookup  
     at(L1,C).
-tr(cf(cmd(L, cj(V0,_L1,L2)), Env), cf(cmd(L2,C), Env), [X0=1|Cns]) :-
+tr(cf(cmd(L, cj(V0,_L1,L2)), Env), cf(cmd(L2,C), Env), [X0=\=0|Cns]) :-
     enabled(L), 
     eval_arg(V0,Env, X0,Cns),  
     at(L2,C).
