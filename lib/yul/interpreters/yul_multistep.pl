@@ -660,9 +660,27 @@ eval_or_havoc(L,E,Env, V,Cns) :-
               ( map_log(fine,(write(' eval error: '), write(Err), nl)), fail ))
     ->  eval(E,Env, V,Cns)
     ;   functor(E,Op,_),
+        unsupported_check(L,Op),
         note_havoc(L,Op),
         Cns = []
     ).
+
+% MODE: unsupported_check(+L,+Op)
+% SEMANTICS: stops the transformation with an error when Op cannot be evaluated
+% at L and the result would be unsound to havoc. This is the case of keccak256
+% in the helpers that solc generates to compute the storage slot of a mapping
+% entry or of the data of a dynamic array (keccak256(key . slot)): storage is a
+% finite list of tracked slots (globals/1), and an access at such a slot would
+% be resolved over the tracked slots only. Mappings and dynamic arrays with a
+% non-constant key are therefore unsupported. A keccak256 elsewhere (e.g. in
+% user assembly, as in Lottery's random()) is havocked.
+unsupported_check(L,keccak256) :-
+    atom(L),
+    ( sub_atom(L,_,_,_,mapping_index_access_) ; sub_atom(L,_,_,_,array_dataslot_) ),
+    !,
+    map_error((write('unsupported: keccak256-derived storage slot (mapping entry or dynamic array data) at '),
+               write(L))).
+unsupported_check(_,_).
 
 % MODE: havoc_stmt(?Type,?Effect)
 % SEMANTICS: statements whose semantics is not modelled, with the part of the

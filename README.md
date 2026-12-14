@@ -140,7 +140,7 @@ A violation of preservation comes with a one-transaction counterexample (`cex.tx
 
 ### Unsupported operations
 
-Operations whose semantics is not modelled are havocked: their output is a fresh value, and memory (and storage, for `delegatecall`/`callcode` and unknown statements) is havocked when they may write it. Step 2 reports the havocked operations and writes the program points where they occur to `FILENAME.t.pl-havoc.txt`. Limitations: stores to a storage slot computed at run time (e.g. a mapping entry) only consider the tracked slots. `add` and `sub` wrap around modulo 2^256 as in the EVM; `mul`, `div`, `exp`, `or`, `shl` and `shr` are only approximated.
+Operations whose semantics is not modelled are havocked: their output is a fresh value, and memory (and storage, for `delegatecall`/`callcode` and unknown statements) is havocked when they may write it. Step 2 reports the havocked operations and writes the program points where they occur to `FILENAME.t.pl-havoc.txt`. Limitations: accesses to a storage slot computed at run time only consider the tracked slots. Mappings and dynamic arrays are unsupported: when `keccak256` cannot be evaluated in the helpers that `solc` generates to compute their slots (`mapping_index_access_*`, `array_dataslot_*`), step 2 stops with `[MAPSystem] ERROR: unsupported: keccak256-derived storage slot ...` (see `examples/TPLP/Splitter_original`, OpenZeppelin's PaymentSplitter). A `keccak256` elsewhere (e.g. in inline assembly) is havocked. `add` and `sub` wrap around modulo 2^256 as in the EVM; `mul`, `div`, `exp`, `or`, `shl` and `shr` are only approximated.
 
 ## Acknowledgments
 
