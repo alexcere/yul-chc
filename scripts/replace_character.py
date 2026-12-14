@@ -481,9 +481,15 @@ def replace_characters_and_add_lines(input_path, output_path):
     def replace_mcopy(match):
         s = match.group('s')
         f = match.group('f')
-        t = match.group('t')
+        t = match.group('t').strip()
         new_f = maybe_wrap_offset(f, wrapper="mem")
-        new_t = maybe_wrap_offset(t, wrapper="mem")
+        # as in codecopy: the last argument keeps the closing ']' of the list
+        # and a variable vN is not an offset
+        if t.endswith(']'):
+            inner, suffix = t[:-1], ']'
+        else:
+            inner, suffix = t, ''
+        new_t = (inner if re.fullmatch(r'v\d+', inner) else maybe_wrap_offset(inner, wrapper="mem")) + suffix
         return f"mcopy({s}, {new_f}, {new_t})"
 
 
